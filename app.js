@@ -8,6 +8,18 @@
   const TAG_NAMES = DATA.tagNames || {};
   const ICON_MAP = DATA.iconMap || {};
 
+  // Build unified searchable item list (sellable ITEMS + all crafting/cooking materials & containers)
+  const ALL_ITEM_IDS = (() => {
+    const ids = new Set([...Object.keys(ITEMS), ...Object.keys(EXTRA_NAMES)]);
+    CRAFTING.forEach((c) => {
+      if (c.output && !c.output.startsWith("#")) ids.add(c.output);
+      if (c.container && !c.container.startsWith("#")) ids.add(c.container);
+      (c.grid || []).forEach((x) => { if (x && !x.startsWith("#")) ids.add(x); });
+      (c.ingredients || []).forEach((x) => { if (x && !x.startsWith("#")) ids.add(x); });
+    });
+    return [...ids];
+  })();
+
   const ANIMALS = [
     { id: "cow", name: "소 (Cow)", product: "society:milk", altProduct: "society:large_milk", machine: "society:cheese_press", source: "동물 상점/자연 스폰" },
     { id: "buffalo", name: "물소/버팔로 (Buffalo)", product: "society:buffalo_milk", altProduct: "society:large_buffalo_milk", machine: "society:cheese_press", source: "동물 번식/특수 스폰" },
@@ -803,7 +815,7 @@
           timeLabel: isSlow ? `${perBatchDays}일/회 (총 ${totalDays}일)` : `즉시 (~10초/회)`,
           totalDays,
           batches: maxBatches,
-          inputLabel: `${ings.map(itemName).join("+")} (${fmt(ingCost)})`,
+          inputLabel: `${ings.map(itemName).join("+")}${c.container ? ` + [용기:${itemName(c.container)}]` : ""} (${fmt(ingCost)})`,
           outTotal: outVal,
           netProfit: gain,
           totalGain,
@@ -1433,20 +1445,24 @@
     renderAll();
   });
 
-  // Inventory search dropdown
+  // Inventory search dropdown (searches ALL sellable items + crafting/cooking ingredients & containers)
   const invSearch = document.getElementById("invSearch");
   const invDropdown = document.getElementById("invDropdown");
   invSearch.addEventListener("input", () => {
     const q = invSearch.value.trim().toLowerCase();
     if (!q) { invDropdown.style.display = "none"; return; }
-    const matches = Object.values(ITEMS)
-      .filter((it) => `${it.nameKo || ""} ${it.nameEn || ""} ${it.id}`.toLowerCase().includes(q))
-      .slice(0, 12);
+    const matches = ALL_ITEM_IDS
+      .filter((id) => {
+        const it = ITEMS[id] || EXTRA_NAMES[id] || {};
+        return `${itemName(id)} ${it.nameEn || ""} ${id}`.toLowerCase().includes(q);
+      })
+      .sort((a, b) => (ITEMS[b] ? 1 : 0) - (ITEMS[a] ? 1 : 0))
+      .slice(0, 15);
     if (!matches.length) { invDropdown.style.display = "none"; return; }
-    invDropdown.innerHTML = matches.map((it) => `
-      <div class="search-opt" data-add-id="${it.id}">
-        <span>${itemName(it.id)}</span>
-        <small>${fmt(sellPrice(it.id))} 코인</small>
+    invDropdown.innerHTML = matches.map((id) => `
+      <div class="search-opt" data-add-id="${id}">
+        <span>${itemWithIcon(id, false)}</span>
+        <small>${ITEMS[id] ? `${fmt(sellPrice(id))} 코인` : "재료/용기"}</small>
       </div>
     `).join("");
     invDropdown.style.display = "block";
