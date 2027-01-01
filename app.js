@@ -784,20 +784,55 @@
       "meadow:cheese": 2,
     };
 
+    const TAG_TO_INV_IDS = {
+      "#forge:crops/tomato": ["farmersdelight:tomato", "farm_and_charm:tomato"],
+      "#farm_and_charm:tomato": ["farmersdelight:tomato", "farm_and_charm:tomato"],
+      "#forge:vegetables/tomato": ["farmersdelight:tomato", "farm_and_charm:tomato"],
+      "#forge:crops/onion": ["farm_and_charm:onion", "farmersdelight:onion"],
+      "#forge:vegetables/onion": ["farm_and_charm:onion", "farmersdelight:onion"],
+      "#forge:crops/cabbage": ["farmersdelight:cabbage"],
+      "#forge:crops/rice": ["farmersdelight:rice"],
+      "#forge:crops/corn": ["farm_and_charm:corn"],
+      "#forge:eggs": ["minecraft:egg", "minecraft:brown_egg", "minecraft:blue_egg", "society:duck_egg", "society:goose_egg"],
+      "#forge:milk": ["society:milk", "minecraft:milk_bucket", "society:goat_milk", "society:sheep_milk"],
+      "#society:small_milk": ["society:milk", "society:goat_milk", "society:sheep_milk"],
+      "#society:large_milk": ["society:large_milk", "society:large_goat_milk", "society:large_sheep_milk"],
+      "#forge:sugar": ["minecraft:sugar"],
+      "#candlelight:bowls": ["minecraft:bowl"],
+      "#forge:cheese": ["meadow:piece_of_cheese", "meadow:piece_of_goat_cheese", "meadow:piece_of_sheep_cheese"],
+      "#candlelight:cheeses": ["meadow:piece_of_cheese", "candlelight:mozzarella"],
+    };
+
+    const resolveInvQty = (ing) => {
+      if (!ing.startsWith("#")) return { id: ing, qty: inv[ing] || 0 };
+      const cands = TAG_TO_INV_IDS[ing] || [];
+      for (const cid of cands) {
+        if ((inv[cid] || 0) > 0) return { id: cid, qty: inv[cid] };
+      }
+      return { id: cands[0] || ing, qty: 0 };
+    };
+
     const cookCraftable = CRAFTING
       .filter((c) => cookTypeCount[c.type] && ITEMS[c.output] && (c.ingredients || []).length > 0)
       .map((c) => {
         const ings = c.ingredients || [];
         const needCount = {};
-        ings.forEach((ing) => { needCount[ing] = (needCount[ing] || 0) + 1; });
-        const exactIngs = Object.entries(needCount).filter(([k]) => !k.startsWith("#"));
-        if (!exactIngs.length) return null;
+        const resolvedNames = [];
+        let ingCost = 0;
+        for (const ing of ings) {
+          const r = resolveInvQty(ing);
+          needCount[r.id] = (needCount[r.id] || 0) + 1;
+          resolvedNames.push(r.id);
+          ingCost += ITEMS[r.id] ? sellPrice(r.id) : 0;
+        }
+        const entries = Object.entries(needCount);
+        if (!entries.length) return null;
         let maxBatches = Infinity;
-        for (const [k, cnt] of exactIngs) {
+        for (const [k, cnt] of entries) {
+          if (k.startsWith("#")) { maxBatches = 0; break; }
           maxBatches = Math.min(maxBatches, Math.floor((inv[k] || 0) / cnt));
         }
         if (maxBatches <= 0 || !Number.isFinite(maxBatches)) return null;
-        const ingCost = ings.reduce((s, ing) => s + (ITEMS[ing] ? sellPrice(ing) : 0), 0);
         const outVal = sellPrice(c.output) * (c.outputCount || 1);
         const gain = outVal - ingCost;
         if (gain <= 0) return null;
@@ -815,7 +850,7 @@
           timeLabel: isSlow ? `${perBatchDays}일/회 (총 ${totalDays}일)` : `즉시 (~10초/회)`,
           totalDays,
           batches: maxBatches,
-          inputLabel: `${ings.map(itemName).join("+")}${c.container ? ` + [용기:${itemName(c.container)}]` : ""} (${fmt(ingCost)})`,
+          inputLabel: `${resolvedNames.map(itemName).join("+")}${c.container ? ` + [용기:${itemName(c.container)}]` : ""} (${fmt(ingCost)})`,
           outTotal: outVal,
           netProfit: gain,
           totalGain,
