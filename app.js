@@ -304,8 +304,8 @@
 
   const defaultProfileState = () => ({
     season: "spring",
-    ownedMachines: ["society:dehydrator", "society:mayonnaise_machine", "society:cheese_press"],
-    ownedCooking: ["cook_pot", "stove", "cutting", "furnace"],
+    ownedMachines: { "society:dehydrator": 1, "society:mayonnaise_machine": 1, "society:cheese_press": 1 },
+    ownedCooking: { cook_pot: 1, stove: 1, cutting: 1, furnace: 1 },
     multipliers: { crop: 1, wood: 1, gem: 1, meat: 1 },
     doubleQuality: false,
     inventory: {},
@@ -322,7 +322,22 @@
     server: defaultProfileState(),
   };
 
-  const state = () => profiles[activeProfile];
+  const state = () => {
+    const p = profiles[activeProfile];
+    if (Array.isArray(p.ownedMachines)) {
+      const obj = {};
+      p.ownedMachines.forEach((id) => { obj[id] = 1; });
+      p.ownedMachines = obj;
+    }
+    if (Array.isArray(p.ownedCooking)) {
+      const obj = {};
+      p.ownedCooking.forEach((id) => { obj[id] = 1; });
+      p.ownedCooking = obj;
+    }
+    return p;
+  };
+  const getMachineCount = (id) => (state().ownedMachines && state().ownedMachines[id]) || 0;
+  const getCookingCount = (id) => (state().ownedCooking && state().ownedCooking[id]) || 0;
   const saveState = () => {
     localStorage.setItem("sunlit_active_profile", activeProfile);
     localStorage.setItem("sunlit_profiles", JSON.stringify(profiles));
@@ -489,43 +504,71 @@
     });
     document.getElementById("seasonBadge").textContent = SEASON_KO[state().season];
 
-    // Machines
+    // Machines (with counts)
     const mGrid = document.getElementById("machineGrid");
     mGrid.innerHTML = CORE_MACHINES.map((mid) => {
-      const checked = state().ownedMachines.includes(mid);
-      return `<label class="machine-chip ${checked ? "active" : ""}">
-        <input type="checkbox" data-machine="${mid}" ${checked ? "checked" : ""} />
+      const cnt = getMachineCount(mid);
+      return `<div class="station-count-row ${cnt > 0 ? "active" : ""}">
         <span>${MACHINE_KO[mid] || mid}</span>
-      </label>`;
+        <div class="qty-ctrl">
+          <button class="btn btn-sm" data-m-delta="-1" data-mid="${mid}">-</button>
+          <input type="number" min="0" value="${cnt}" data-m-input="${mid}" />
+          <button class="btn btn-sm" data-m-delta="1" data-mid="${mid}">+</button>
+        </div>
+      </div>`;
     }).join("");
 
-    mGrid.querySelectorAll("input[type=checkbox]").forEach((cb) => {
-      cb.addEventListener("change", () => {
-        const mid = cb.dataset.machine;
-        const list = state().ownedMachines;
-        if (cb.checked && !list.includes(mid)) list.push(mid);
-        if (!cb.checked) state().ownedMachines = list.filter((x) => x !== mid);
+    mGrid.querySelectorAll("[data-m-delta]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const mid = b.dataset.mid;
+        const next = Math.max(0, getMachineCount(mid) + Number(b.dataset.mDelta));
+        if (next === 0) delete state().ownedMachines[mid];
+        else state().ownedMachines[mid] = next;
+        saveState();
+        renderAll();
+      });
+    });
+    mGrid.querySelectorAll("[data-m-input]").forEach((inp) => {
+      inp.addEventListener("change", () => {
+        const mid = inp.dataset.mInput;
+        const val = Math.max(0, parseInt(inp.value || "0", 10));
+        if (val === 0) delete state().ownedMachines[mid];
+        else state().ownedMachines[mid] = val;
         saveState();
         renderAll();
       });
     });
 
-    // Cooking Stations
-    if (!state().ownedCooking) state().ownedCooking = ["cook_pot", "stove", "cutting", "furnace"];
+    // Cooking Stations (with counts)
+    if (!state().ownedCooking) state().ownedCooking = { cook_pot: 1, stove: 1, cutting: 1, furnace: 1 };
     const cGrid = document.getElementById("cookingGrid");
     cGrid.innerHTML = COOKING_STATIONS.map((st) => {
-      const checked = state().ownedCooking.includes(st.id);
-      return `<label class="machine-chip ${checked ? "active" : ""}">
-        <input type="checkbox" data-cook="${st.id}" ${checked ? "checked" : ""} />
+      const cnt = getCookingCount(st.id);
+      return `<div class="station-count-row ${cnt > 0 ? "active" : ""}">
         <span>${st.name}</span>
-      </label>`;
+        <div class="qty-ctrl">
+          <button class="btn btn-sm" data-c-delta="-1" data-cid="${st.id}">-</button>
+          <input type="number" min="0" value="${cnt}" data-c-input="${st.id}" />
+          <button class="btn btn-sm" data-c-delta="1" data-cid="${st.id}">+</button>
+        </div>
+      </div>`;
     }).join("");
-    cGrid.querySelectorAll("input[type=checkbox]").forEach((cb) => {
-      cb.addEventListener("change", () => {
-        const cid = cb.dataset.cook;
-        const list = state().ownedCooking;
-        if (cb.checked && !list.includes(cid)) list.push(cid);
-        if (!cb.checked) state().ownedCooking = list.filter((x) => x !== cid);
+    cGrid.querySelectorAll("[data-c-delta]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const cid = b.dataset.cid;
+        const next = Math.max(0, getCookingCount(cid) + Number(b.dataset.cDelta));
+        if (next === 0) delete state().ownedCooking[cid];
+        else state().ownedCooking[cid] = next;
+        saveState();
+        renderAll();
+      });
+    });
+    cGrid.querySelectorAll("[data-c-input]").forEach((inp) => {
+      inp.addEventListener("change", () => {
+        const cid = inp.dataset.cInput;
+        const val = Math.max(0, parseInt(inp.value || "0", 10));
+        if (val === 0) delete state().ownedCooking[cid];
+        else state().ownedCooking[cid] = val;
         saveState();
         renderAll();
       });
@@ -682,7 +725,7 @@
 
   function renderAdvisor() {
     const inv = state().inventory;
-    const owned = new Set(state().ownedMachines);
+    const owned = new Set(Object.keys(state().ownedMachines || {}).filter((k) => getMachineCount(k) > 0));
     const enriched = ENRICHED_RECIPES();
 
     let rawTotal = 0;
@@ -690,13 +733,81 @@
       rawTotal += sellPrice(id) * qty;
     }
 
-    const craftableNow = enriched
+    const artisanCraftable = enriched
       .filter((r) => owned.has(r.machine) && (inv[r.input] || 0) >= r.inputCount && r.netProfit > 0)
       .map((r) => {
+        const cnt = getMachineCount(r.machine);
         const batches = Math.floor((inv[r.input] || 0) / r.inputCount);
-        return { ...r, batches, totalGain: batches * r.netProfit, totalOut: batches * r.outTotal };
+        const totalDays = Math.ceil(batches / cnt) * r.days;
+        const totalGain = batches * r.netProfit;
+        const dailyThroughput = totalGain / Math.max(1, totalDays);
+        return {
+          kind: "artisan",
+          output: r.output,
+          outputCount: r.outputCount || 1,
+          stationName: `${MACHINE_KO[r.machine] || r.machine} ×${cnt}대`,
+          timeLabel: `${r.days}일/회 (총 ${totalDays}일)`,
+          totalDays,
+          batches,
+          inputLabel: `${itemName(r.input)} (${fmt(r.inTotal)})`,
+          outTotal: r.outTotal,
+          netProfit: r.netProfit,
+          totalGain,
+          dailyThroughput,
+        };
+      });
+
+    const cookTypeCount = {};
+    COOKING_STATIONS.forEach((st) => {
+      const cnt = getCookingCount(st.id);
+      if (cnt > 0) st.types.forEach((t) => { cookTypeCount[t] = Math.max(cookTypeCount[t] || 0, cnt); });
+    });
+
+    const cookCraftable = CRAFTING
+      .filter((c) => cookTypeCount[c.type] && ITEMS[c.output] && (c.ingredients || []).length > 0)
+      .map((c) => {
+        const ings = c.ingredients || [];
+        const needCount = {};
+        ings.forEach((ing) => { needCount[ing] = (needCount[ing] || 0) + 1; });
+        const exactIngs = Object.entries(needCount).filter(([k]) => !k.startsWith("#"));
+        if (!exactIngs.length) return null;
+        let maxBatches = Infinity;
+        for (const [k, cnt] of exactIngs) {
+          maxBatches = Math.min(maxBatches, Math.floor((inv[k] || 0) / cnt));
+        }
+        if (maxBatches <= 0 || !Number.isFinite(maxBatches)) return null;
+        const ingCost = ings.reduce((s, ing) => s + (ITEMS[ing] ? sellPrice(ing) : 0), 0);
+        const outVal = sellPrice(c.output) * (c.outputCount || 1);
+        const gain = outVal - ingCost;
+        if (gain <= 0) return null;
+        const stCnt = cookTypeCount[c.type];
+        const totalGain = maxBatches * gain;
+        return {
+          kind: "cooking",
+          output: c.output,
+          outputCount: c.outputCount || 1,
+          stationName: `${CRAFT_TYPE_KO[c.type] || c.type} ×${stCnt}대`,
+          timeLabel: `즉시 (~10초/회)`,
+          totalDays: 0.05,
+          batches: maxBatches,
+          inputLabel: `${ings.map(itemName).join("+")} (${fmt(ingCost)})`,
+          outTotal: outVal,
+          netProfit: gain,
+          totalGain,
+          dailyThroughput: totalGain,
+        };
       })
-      .sort((a, b) => b.totalGain - a.totalGain || b.profitPerDay - a.profitPerDay);
+      .filter(Boolean);
+
+    const sortMode = (document.getElementById("advisorSort") || {}).value || "dailyThroughput";
+    const craftableNow = [...artisanCraftable, ...cookCraftable].sort((a, b) => {
+      if (sortMode === "instantFirst") {
+        if (a.totalDays !== b.totalDays) return a.totalDays - b.totalDays;
+        return b.totalGain - a.totalGain;
+      }
+      if (sortMode === "totalGain") return b.totalGain - a.totalGain;
+      return b.dailyThroughput - a.dailyThroughput || b.totalGain - a.totalGain;
+    });
 
     const missingMachine = enriched
       .filter((r) => !owned.has(r.machine) && (inv[r.input] || 0) >= r.inputCount && r.netProfit > 0)
@@ -715,7 +826,7 @@
         <div class="kpi-sub">${formatCoins(rawTotal)}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">가공 가능 최고 순이익</div>
+        <div class="kpi-label">가공/요리 가능 최고 순이익</div>
         <div class="kpi-value">+${fmt(bestGain)} 코인</div>
         <div class="kpi-sub">${craftableNow[0] ? `${itemName(craftableNow[0].output)} (${craftableNow[0].batches}회)` : "재료를 추가해 보세요"}</div>
       </div>
@@ -726,62 +837,43 @@
       </div>
     `;
 
-    // Craftable Now Table
+    // Craftable Now Table (Artisan + Cooking unified with time & station count)
     const cWrap = document.getElementById("craftableNowWrap");
     if (!craftableNow.length) {
-      cWrap.innerHTML = `<div class="empty-state">현재 보유한 재료와 기계로 가공 가능한 수익 레시피가 없습니다.<br/>왼쪽에서 <b>샘플</b>을 눌러보거나 내 재료를 추가해 보세요!</div>`;
+      cWrap.innerHTML = `<div class="empty-state">현재 보유한 재료와 기계/요리도구로 가공 가능한 수익 레시피가 없습니다.<br/>왼쪽에서 <b>샘플</b>을 눌러보거나 내 재료를 추가해 보세요!</div>`;
     } else {
       cWrap.innerHTML = `<table>
-        <thead><tr><th>추천 가공품</th><th>기계</th><th>제작 가능</th><th>원물 → 결과물</th><th>1회 순이익</th><th>보유분 총 추가이익</th></tr></thead>
+        <thead><tr><th>추천 아이템</th><th>설비 (보유 대수)</th><th>제작 시간</th><th>가능 횟수</th><th>재료 → 결과물</th><th>일일 처리 순이익</th><th>총 추가이익</th></tr></thead>
         <tbody>
-          ${craftableNow.slice(0, 15).map((r) => `<tr>
-            <td><b>${itemWithIcon(r.output)}</b></td>
-            <td><span class="badge badge-blue">${MACHINE_KO[r.machine] || r.machine}</span> (${r.days}일)</td>
-            <td><b>${r.batches}회</b> (${r.inputCount * r.batches}개 사용)</td>
-            <td>${itemName(r.input)} (${fmt(r.inTotal)}) → <span class="coin">${fmt(r.outTotal)}</span></td>
-            <td class="profit">+${fmt(r.netProfit)} (${fmt(r.profitPerDay)}/일)</td>
+          ${craftableNow.slice(0, 18).map((r) => `<tr>
+            <td><b>${itemWithIcon(r.output)}</b>${r.outputCount > 1 ? ` ×${r.outputCount}` : ""}</td>
+            <td><span class="badge ${r.kind === "cooking" ? "badge-accent" : "badge-blue"}">${r.stationName}</span></td>
+            <td style="font-size:12px;">${r.timeLabel}</td>
+            <td><b>${r.batches}회</b></td>
+            <td style="font-size:12px;">${r.inputLabel} → <span class="coin">${fmt(r.outTotal)}</span></td>
+            <td class="profit">+${fmt(r.dailyThroughput)}/일</td>
             <td class="profit">+${fmt(r.totalGain)} 코인</td>
           </tr>`).join("")}
         </tbody>
       </table>`;
     }
 
-    // Cookable Now (based on ownedCooking + inventory)
-    const ownedCookTypes = new Set();
-    (state().ownedCooking || []).forEach((cid) => {
-      const st = COOKING_STATIONS.find((x) => x.id === cid);
-      if (st) st.types.forEach((t) => ownedCookTypes.add(t));
-    });
-    const cookableNow = CRAFTING
-      .filter((c) => ownedCookTypes.has(c.type) && ITEMS[c.output] && (c.ingredients || []).length > 0)
-      .map((c) => {
-        const ings = c.ingredients || [];
-        const needCount = {};
-        ings.forEach((ing) => { needCount[ing] = (needCount[ing] || 0) + 1; });
-        const exactIngs = Object.entries(needCount).filter(([k]) => !k.startsWith("#"));
-        const hasAllExact = exactIngs.length > 0 && exactIngs.every(([k, cnt]) => (inv[k] || 0) >= cnt);
-        if (!hasAllExact) return null;
-        const ingCost = ings.reduce((s, ing) => s + (ITEMS[ing] ? sellPrice(ing) : 0), 0);
-        const outVal = sellPrice(c.output) * (c.outputCount || 1);
-        const gain = outVal - ingCost;
-        return { c, ingCost, outVal, gain };
-      })
-      .filter((x) => x && x.outVal > 0)
-      .sort((a, b) => b.gain - a.gain || b.outVal - a.outVal);
-
+    // Cookable Now (Cooking-only view)
+    const cookableOnly = cookCraftable.sort((a, b) => b.totalGain - a.totalGain);
     const cookWrap = document.getElementById("cookableNowWrap");
-    if (!cookableNow.length) {
+    if (!cookableOnly.length) {
       cookWrap.innerHTML = `<div class="empty-state">현재 보유 재료와 요리 도구로 바로 만들 수 있는 판매 가능 요리가 없습니다.<br/>사이드바에서 요리 도구를 체크하고 재료를 추가해 보세요.</div>`;
     } else {
       cookWrap.innerHTML = `<table>
-        <thead><tr><th>추천 요리</th><th>요리 도구</th><th>필요 재료</th><th>판매가</th><th>재료 대비 순이익</th></tr></thead>
+        <thead><tr><th>추천 요리</th><th>요리 도구</th><th>가능 횟수</th><th>필요 재료</th><th>판매가</th><th>총 순이익 (즉시 제작)</th></tr></thead>
         <tbody>
-          ${cookableNow.slice(0, 12).map(({ c, ingCost, outVal, gain }) => `<tr>
-            <td><b>${itemWithIcon(c.output)}</b>${c.outputCount > 1 ? ` ×${c.outputCount}` : ""}</td>
-            <td><span class="badge badge-accent">${CRAFT_TYPE_KO[c.type] || c.type}</span></td>
-            <td style="font-size:12px;">${(c.ingredients || []).map(itemName).join(", ")}</td>
-            <td class="coin">${fmt(outVal)} 코인</td>
-            <td class="${gain >= 0 ? "profit" : ""}">${gain >= 0 ? "+" : ""}${fmt(gain)} 코인</td>
+          ${cookableOnly.slice(0, 12).map((r) => `<tr>
+            <td><b>${itemWithIcon(r.output)}</b>${r.outputCount > 1 ? ` ×${r.outputCount}` : ""}</td>
+            <td><span class="badge badge-accent">${r.stationName}</span></td>
+            <td><b>${r.batches}회</b></td>
+            <td style="font-size:12px;">${r.inputLabel}</td>
+            <td class="coin">${fmt(r.outTotal)} 코인</td>
+            <td class="profit">+${fmt(r.totalGain)} 코인</td>
           </tr>`).join("")}
         </tbody>
       </table>`;
@@ -1022,7 +1114,7 @@
   function renderRoadmap() {
     const done = state().roadmapDone || {};
     const skillsDone = state().skillsDone || {};
-    const owned = new Set(state().ownedMachines);
+    const owned = new Set(Object.keys(state().ownedMachines || {}).filter((k) => getMachineCount(k) > 0));
 
     let advice = "";
     if (!owned.has("society:preserves_jar")) {
@@ -1263,19 +1355,21 @@
 
   // Toggle all machines
   document.getElementById("btnToggleAllMachines").addEventListener("click", () => {
-    if (state().ownedMachines.length >= CORE_MACHINES.length) state().ownedMachines = [];
-    else state().ownedMachines = [...CORE_MACHINES];
+    if (Object.keys(state().ownedMachines || {}).length > 0) state().ownedMachines = {};
+    else state().ownedMachines = { "society:dehydrator": 1, "society:mayonnaise_machine": 1, "society:cheese_press": 1, "society:preserves_jar": 1 };
     saveState();
     renderAll();
   });
 
   // Toggle all cooking stations
   document.getElementById("btnToggleAllCooking").addEventListener("click", () => {
-    if ((state().ownedCooking || []).length >= COOKING_STATIONS.length) state().ownedCooking = [];
-    else state().ownedCooking = COOKING_STATIONS.map((x) => x.id);
+    if (Object.keys(state().ownedCooking || {}).length > 0) state().ownedCooking = {};
+    else state().ownedCooking = { cook_pot: 1, stove: 1, cutting: 1, furnace: 1 };
     saveState();
     renderAll();
   });
+
+  document.getElementById("advisorSort").addEventListener("change", renderAdvisor);
 
   // Multipliers
   [["multCrop", "crop"], ["multWood", "wood"], ["multGem", "gem"], ["multMeat", "meat"]].forEach(([elId, key]) => {
