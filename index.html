@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>선릿밸리 시세·수익성·운영 대시보드</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">SV</div>
+      <div>
+        <h1>선릿밸리 시세 · 운영 장부</h1>
+        <p id="dataStats">데이터 로딩 중...</p>
+      </div>
+    </div>
+    <div class="topbar-controls">
+      <div class="profile-switch">
+        <button class="profile-btn active" data-profile="single">준준밸리</button>
+        <button class="profile-btn" data-profile="server">창타듀밸리</button>
+      </div>
+      <button class="btn" id="btnExport">내보내기</button>
+      <button class="btn" id="btnImport">불러오기</button>
+      <input type="file" id="importFile" accept=".json" style="display:none" />
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="panel">
+        <div class="panel-title">현재 계절</div>
+        <div class="season-grid" id="seasonGrid">
+          <button class="season-btn" data-season="spring">봄</button>
+          <button class="season-btn" data-season="summer">여름</button>
+          <button class="season-btn" data-season="autumn">가을</button>
+          <button class="season-btn" data-season="winter">겨울</button>
+          <button class="season-btn" data-season="all">온실</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          <span>보유 장인 기계</span>
+          <button class="btn btn-sm" id="btnToggleAllMachines">전체 선택/해제</button>
+        </div>
+        <div class="machine-grid" id="machineGrid"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">스킬 판매가 배율</div>
+        <div class="mult-grid">
+          <div class="field">
+            <label>농작물/생선 (Crop)</label>
+            <input type="number" id="multCrop" step="0.05" min="0.5" max="5" value="1" />
+          </div>
+          <div class="field">
+            <label>장인 가공 (Artisan)</label>
+            <input type="number" id="multWood" step="0.05" min="0.5" max="5" value="1" />
+          </div>
+          <div class="field">
+            <label>광물/보석 (Gem)</label>
+            <input type="number" id="multGem" step="0.05" min="0.5" max="5" value="1" />
+          </div>
+          <div class="field">
+            <label>모험/유물 (Meat)</label>
+            <input type="number" id="multMeat" step="0.05" min="0.5" max="5" value="1" />
+          </div>
+        </div>
+        <label class="toggle-row" style="cursor:pointer">
+          <span>대지의 품질 (고품질 1.5x/2x/3x)</span>
+          <input type="checkbox" id="chkDoubleQuality" />
+        </label>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          <span>재배 중인 작물 (칸/그루)</span>
+          <button class="btn btn-sm" id="btnClearCrops">비우기</button>
+        </div>
+        <div class="inv-search-wrap">
+          <input type="text" id="cropSearch" placeholder="키우는 작물 검색 (예: 블루베리, 고대 과일)" autocomplete="off" />
+          <div class="search-dropdown" id="cropDropdown" style="display:none"></div>
+        </div>
+        <div class="inv-list" id="growingCropsList"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">보유 동물 (마릿수)</div>
+        <div class="animal-list" id="animalList"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">내 장비 & 도구 등급</div>
+        <div class="gear-grid" id="gearGrid"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          <span>보유 재료 / 아이템</span>
+          <div style="display:flex;gap:4px">
+            <button class="btn btn-sm" id="btnSampleInv">샘플</button>
+            <button class="btn btn-sm" id="btnClearInv">비우기</button>
+          </div>
+        </div>
+        <div class="inv-search-wrap">
+          <input type="text" id="invSearch" placeholder="재료 검색 후 클릭해 추가 (예: 블루베리, 우유)" autocomplete="off" />
+          <div class="search-dropdown" id="invDropdown" style="display:none"></div>
+        </div>
+        <div class="inv-list" id="invList"></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="advisor">추천 & 수익성</button>
+        <button class="tab-btn" data-tab="artisan">가공 수익률 비교</button>
+        <button class="tab-btn" data-tab="crafting">제작법 (3x3/스토브) & 획득처</button>
+        <button class="tab-btn" data-tab="roadmap">스킬 트리 & 진행 루트</button>
+        <button class="tab-btn" data-tab="wiki">전체 시세 & 레시피</button>
+      </nav>
+
+      <!-- TAB 1: ADVISOR -->
+      <section id="tab-advisor" class="tab-pane">
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <h2>지금 내 재료·기계로 바로 만들 수 있는 최고 수익 아이템</h2>
+            <span class="badge badge-green">보유 재료 + 보유 기계 기준</span>
+          </div>
+          <div id="craftableNowWrap"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <h2>보유 재료 기준 미보유 기계 추천 (다음 제작 1순위)</h2>
+            <span class="badge badge-accent">미보유 기계 기준</span>
+          </div>
+          <div id="missingMachineWrap"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <h2>현재 재배 중인 작물 수확 & 가공 수익 추천</h2>
+            <span class="badge badge-green">재배 작물 기준</span>
+          </div>
+          <div id="growingCropsWrap"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <h2>내 가축 생산품 & 최적 가공 추천</h2>
+            <span class="badge badge-green">보유 동물 기준</span>
+          </div>
+          <div id="animalProfitWrap"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <h2>광물 · 보석 · 수정 제조기(Crystalarium) 수익 추천</h2>
+            <span class="badge badge-accent">채광 & 복사</span>
+          </div>
+          <div id="miningProfitWrap"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <h2>현재 계절 최고 수익 작물 & 추천 가공 루트</h2>
+            <span class="badge badge-blue" id="seasonBadge">봄</span>
+          </div>
+          <div id="seasonCropsWrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: ARTISAN MATRIX -->
+      <section id="tab-artisan" class="tab-pane" style="display:none">
+        <div class="section-card">
+          <div class="section-header">
+            <h2>전체 장인 가공 레시피 수익성 비교</h2>
+          </div>
+          <div class="filter-bar">
+            <input type="text" id="artisanSearch" placeholder="원물 또는 결과물 검색..." />
+            <select id="artisanMachineFilter">
+              <option value="all">모든 기계</option>
+            </select>
+            <select id="artisanSort">
+              <option value="profitPerDay">일당 순이익 높은 순</option>
+              <option value="netProfit">1회 순이익 높은 순</option>
+              <option value="outValue">결과물 판매가 높은 순</option>
+              <option value="roi">수익률(%) 높은 순</option>
+            </select>
+          </div>
+          <div style="overflow-x:auto; max-height:620px; overflow-y:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>기계</th>
+                  <th>원물 (투입)</th>
+                  <th>결과물</th>
+                  <th>소요일</th>
+                  <th>원물가</th>
+                  <th>결과가</th>
+                  <th>순이익</th>
+                  <th>일당 수익</th>
+                </tr>
+              </thead>
+              <tbody id="artisanTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: CRAFTING & SOURCES -->
+      <section id="tab-crafting" class="tab-pane" style="display:none">
+        <div class="section-card">
+          <div class="section-header">
+            <h2>제작법 검색 (3x3 조합대 · 스토브 · 요리 냄비 · 도마 · Create)</h2>
+          </div>
+          <div class="filter-bar">
+            <input type="text" id="craftSearch" placeholder="만들고 싶은 아이템이나 기계 이름 검색 (예: 치즈 프레스, 절임통, 피자, 케이크)" />
+            <select id="craftTypeFilter">
+              <option value="all">모든 제작 방식</option>
+              <option value="shaped">3x3 조합대 (모양)</option>
+              <option value="shapeless">조합대 (자유배치)</option>
+              <option value="cooking">요리 냄비 / 스토브 / 오븐</option>
+              <option value="cutting">도마 (칼/도구)</option>
+              <option value="smelting">화로 / 용광로</option>
+              <option value="create">Create 가공 (믹서/압착/분쇄)</option>
+            </select>
+          </div>
+          <div class="recipe-cards" id="craftingCardsWrap"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <h2>주요 자원 획득처 가이드 (광물 · 지오드 · 씨앗 · 낚시)</h2>
+          </div>
+          <div class="roadmap-grid" id="sourceGuideWrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: ROADMAP & SKILLS -->
+      <section id="tab-roadmap" class="tab-pane" style="display:none">
+        <div class="section-card" id="nextRouteCard"></div>
+        <div class="section-card" id="skillAdvisorCard"></div>
+        <h3 style="margin:14px 0 10px 2px;font-size:14.5px;color:var(--forest-dark);">5대 스킬 트리 현황 (보유 스킬 체크)</h3>
+        <div class="roadmap-grid" id="skillGrid" style="margin-bottom:18px;"></div>
+        <h3 style="margin:14px 0 10px 2px;font-size:14.5px;color:var(--forest-dark);">단계별 진행 로드맵</h3>
+        <div class="roadmap-grid" id="roadmapGrid"></div>
+      </section>
+
+      <!-- TAB 4: WIKI -->
+      <section id="tab-wiki" class="tab-pane" style="display:none">
+        <div class="section-card">
+          <div class="section-header">
+            <h2>전체 시세 & 레시피 도감 (클릭 시 가공 트리 확인)</h2>
+          </div>
+          <div class="filter-bar">
+            <input type="text" id="wikiSearch" placeholder="아이템 이름(한글/영문) 또는 ID 검색..." />
+            <select id="wikiGroupFilter">
+              <option value="all">모든 분류</option>
+              <option value="crop">작물 (Crop)</option>
+              <option value="fruit">과일 (Fruit)</option>
+              <option value="animal">축산물 (Animal)</option>
+              <option value="artisan">장인 가공품 (Artisan)</option>
+              <option value="wine">와인 (Wine)</option>
+              <option value="brew">양조/맥주 (Brew)</option>
+              <option value="aged">숙성품 (Aged x4)</option>
+              <option value="doubleAged">이중 숙성 (Double Aged x16)</option>
+              <option value="preserve">절임 (Preserves)</option>
+              <option value="dehydrated">건조 (Dehydrated)</option>
+              <option value="fish">생선 (Fish)</option>
+              <option value="smokedFish">훈제 생선 (Smoked)</option>
+              <option value="roe">어란 (Roe)</option>
+              <option value="agedRoe">숙성 어란 (Aged Roe)</option>
+              <option value="ore">광석 (Ore)</option>
+              <option value="gem">보석 (Gem)</option>
+              <option value="geode">지오드 광물 (Geode)</option>
+              <option value="pristine">정제 광물 (Pristine)</option>
+              <option value="artifact">유물 (Artifact)</option>
+              <option value="relic">성물 (Relic)</option>
+              <option value="plort">슬라임 플로트/하트</option>
+            </select>
+            <select id="wikiSort">
+              <option value="valueDesc">판매가 높은 순</option>
+              <option value="valueAsc">판매가 낮은 순</option>
+              <option value="name">이름 순</option>
+            </select>
+          </div>
+          <div style="overflow-x:auto; max-height:620px; overflow-y:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>아이템명</th>
+                  <th>분류</th>
+                  <th>계절</th>
+                  <th>기본 판매가 (배율 적용)</th>
+                  <th>이리듐(3성) 가격</th>
+                  <th>코인 환산</th>
+                </tr>
+              </thead>
+              <tbody id="wikiTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="itemModal">
+    <div class="modal">
+      <div class="section-header">
+        <h2 id="modalTitle">아이템 상세</h2>
+        <button class="btn btn-sm" id="btnCloseModal">닫기 ✕</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
