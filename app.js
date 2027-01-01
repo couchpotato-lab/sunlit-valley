@@ -125,6 +125,19 @@
     "society:oil_maker": "오일 메이커",
   };
 
+  const COOKING_STATIONS = [
+    { id: "cook_pot", name: "요리 냄비 (FD)", types: ["farmersdelight:cooking", "farm_and_charm:pot_cooking", "candlelight:pot_cooking", "meadow:cooking", "bakery:pot_cooking"] },
+    { id: "stove", name: "스토브 / 오븐", types: ["bakery:stove", "farm_and_charm:stove", "bakery:baking_station"] },
+    { id: "cutting", name: "도마 (칼/도구)", types: ["farmersdelight:cutting"] },
+    { id: "pan_roaster", name: "프라이팬 / 로스터", types: ["candlelight:pan_cooking", "farm_and_charm:roaster"] },
+    { id: "bowl_mincer", name: "반죽 그릇 / 다지기", types: ["farm_and_charm:crafting_bowl", "farm_and_charm:mincer"] },
+    { id: "kettle", name: "차 주전자 (Herbal)", types: ["herbalbrews:kettle_brewing", "herbalbrews:cauldron_brewing"] },
+    { id: "vinery", name: "Vinery 와인통/압착", types: ["vinery:wine_fermentation", "vinery:apple_press"] },
+    { id: "brewery", name: "Brewery 양조통", types: ["brewery:brewing"] },
+    { id: "tiki", name: "티키 바 / 냉장고", types: ["beachparty:tiki_bar_mixing", "beachparty:mini_fridge_mixing"] },
+    { id: "furnace", name: "화로 / 훈연기", types: ["smelting", "blasting"] },
+  ];
+
   const CORE_MACHINES = [
     "society:mayonnaise_machine",
     "society:cheese_press",
@@ -278,6 +291,7 @@
   const defaultProfileState = () => ({
     season: "spring",
     ownedMachines: ["society:dehydrator", "society:mayonnaise_machine", "society:cheese_press"],
+    ownedCooking: ["cook_pot", "stove", "cutting", "furnace"],
     multipliers: { crop: 1, wood: 1, gem: 1, meat: 1 },
     doubleQuality: false,
     inventory: {},
@@ -482,7 +496,36 @@
       });
     });
 
-    // Multipliers
+    // Cooking Stations
+    if (!state().ownedCooking) state().ownedCooking = ["cook_pot", "stove", "cutting", "furnace"];
+    const cGrid = document.getElementById("cookingGrid");
+    cGrid.innerHTML = COOKING_STATIONS.map((st) => {
+      const checked = state().ownedCooking.includes(st.id);
+      return `<label class="machine-chip ${checked ? "active" : ""}">
+        <input type="checkbox" data-cook="${st.id}" ${checked ? "checked" : ""} />
+        <span>${st.name}</span>
+      </label>`;
+    }).join("");
+    cGrid.querySelectorAll("input[type=checkbox]").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const cid = cb.dataset.cook;
+        const list = state().ownedCooking;
+        if (cb.checked && !list.includes(cid)) list.push(cid);
+        if (!cb.checked) state().ownedCooking = list.filter((x) => x !== cid);
+        saveState();
+        renderAll();
+      });
+    });
+
+    // Toggle all cooking stations
+  document.getElementById("btnToggleAllCooking").addEventListener("click", () => {
+    if ((state().ownedCooking || []).length >= COOKING_STATIONS.length) state().ownedCooking = [];
+    else state().ownedCooking = COOKING_STATIONS.map((x) => x.id);
+    saveState();
+    renderAll();
+  });
+
+  // Multipliers
     document.getElementById("multCrop").value = state().multipliers.crop;
     document.getElementById("multWood").value = state().multipliers.wood;
     document.getElementById("multGem").value = state().multipliers.gem;
@@ -684,6 +727,47 @@
             <td>${itemName(r.input)} (${fmt(r.inTotal)}) → <span class="coin">${fmt(r.outTotal)}</span></td>
             <td class="profit">+${fmt(r.netProfit)} (${fmt(r.profitPerDay)}/일)</td>
             <td class="profit">+${fmt(r.totalGain)} 코인</td>
+          </tr>`).join("")}
+        </tbody>
+      </table>`;
+    }
+
+    // Cookable Now (based on ownedCooking + inventory)
+    const ownedCookTypes = new Set();
+    (state().ownedCooking || []).forEach((cid) => {
+      const st = COOKING_STATIONS.find((x) => x.id === cid);
+      if (st) st.types.forEach((t) => ownedCookTypes.add(t));
+    });
+    const cookableNow = CRAFTING
+      .filter((c) => ownedCookTypes.has(c.type) && ITEMS[c.output] && (c.ingredients || []).length > 0)
+      .map((c) => {
+        const ings = c.ingredients || [];
+        const needCount = {};
+        ings.forEach((ing) => { needCount[ing] = (needCount[ing] || 0) + 1; });
+        const exactIngs = Object.entries(needCount).filter(([k]) => !k.startsWith("#"));
+        const hasAllExact = exactIngs.length > 0 && exactIngs.every(([k, cnt]) => (inv[k] || 0) >= cnt);
+        if (!hasAllExact) return null;
+        const ingCost = ings.reduce((s, ing) => s + (ITEMS[ing] ? sellPrice(ing) : 0), 0);
+        const outVal = sellPrice(c.output) * (c.outputCount || 1);
+        const gain = outVal - ingCost;
+        return { c, ingCost, outVal, gain };
+      })
+      .filter((x) => x && x.outVal > 0)
+      .sort((a, b) => b.gain - a.gain || b.outVal - a.outVal);
+
+    const cookWrap = document.getElementById("cookableNowWrap");
+    if (!cookableNow.length) {
+      cookWrap.innerHTML = `<div class="empty-state">현재 보유 재료와 요리 도구로 바로 만들 수 있는 판매 가능 요리가 없습니다.<br/>사이드바에서 요리 도구를 체크하고 재료를 추가해 보세요.</div>`;
+    } else {
+      cookWrap.innerHTML = `<table>
+        <thead><tr><th>추천 요리</th><th>요리 도구</th><th>필요 재료</th><th>판매가</th><th>재료 대비 순이익</th></tr></thead>
+        <tbody>
+          ${cookableNow.slice(0, 12).map(({ c, ingCost, outVal, gain }) => `<tr>
+            <td><b>${itemWithIcon(c.output)}</b>${c.outputCount > 1 ? ` ×${c.outputCount}` : ""}</td>
+            <td><span class="badge badge-accent">${CRAFT_TYPE_KO[c.type] || c.type}</span></td>
+            <td style="font-size:12px;">${(c.ingredients || []).map(itemName).join(", ")}</td>
+            <td class="coin">${fmt(outVal)} 코인</td>
+            <td class="${gain >= 0 ? "profit" : ""}">${gain >= 0 ? "+" : ""}${fmt(gain)} 코인</td>
           </tr>`).join("")}
         </tbody>
       </table>`;
@@ -1167,6 +1251,14 @@
   document.getElementById("btnToggleAllMachines").addEventListener("click", () => {
     if (state().ownedMachines.length >= CORE_MACHINES.length) state().ownedMachines = [];
     else state().ownedMachines = [...CORE_MACHINES];
+    saveState();
+    renderAll();
+  });
+
+  // Toggle all cooking stations
+  document.getElementById("btnToggleAllCooking").addEventListener("click", () => {
+    if ((state().ownedCooking || []).length >= COOKING_STATIONS.length) state().ownedCooking = [];
+    else state().ownedCooking = COOKING_STATIONS.map((x) => x.id);
     saveState();
     renderAll();
   });
