@@ -41,18 +41,18 @@
 
       <div class="panel">
         <div class="panel-title">
-          <span>보유 장인 기계</span>
-          <button class="btn btn-sm" id="btnToggleAllMachines">전체 선택/해제</button>
+          <span>보유 장인 기계 (대수)</span>
+          <button class="btn btn-sm" id="btnToggleAllMachines">기본/초기화</button>
         </div>
-        <div class="machine-grid" id="machineGrid"></div>
+        <div class="animal-list" id="machineGrid"></div>
       </div>
 
       <div class="panel">
         <div class="panel-title">
-          <span>보유 요리 도구 / 주방 설비</span>
-          <button class="btn btn-sm" id="btnToggleAllCooking">전체 선택/해제</button>
+          <span>보유 요리 도구 (대수)</span>
+          <button class="btn btn-sm" id="btnToggleAllCooking">기본/초기화</button>
         </div>
-        <div class="machine-grid" id="cookingGrid"></div>
+        <div class="animal-list" id="cookingGrid"></div>
       </div>
 
       <div class="panel">
@@ -134,8 +134,14 @@
 
         <div class="section-card">
           <div class="section-header">
-            <h2>지금 내 재료·기계로 바로 만들 수 있는 최고 수익 아이템</h2>
-            <span class="badge badge-green">보유 재료 + 보유 기계 기준</span>
+            <h2>지금 내 재료·기계·요리도구로 바로 만들 수 있는 최고 수익 아이템</h2>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <select id="advisorSort" style="width:auto;padding:4px 8px;font-size:12px;">
+                <option value="dailyThroughput">제작 시간·대수 반영 (일일 수익순)</option>
+                <option value="instantFirst">당일 즉시 현금화 우선 (요리/단기)</option>
+                <option value="totalGain">총 추가 이익순 (시간 무관)</option>
+              </select>
+            </div>
           </div>
           <div id="craftableNowWrap"></div>
         </div>
