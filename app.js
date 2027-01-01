@@ -763,6 +763,15 @@
       if (cnt > 0) st.types.forEach((t) => { cookTypeCount[t] = Math.max(cookTypeCount[t] || 0, cnt); });
     });
 
+    const STATION_DAYS = {
+      "vinery:wine_fermentation": 6,
+      "vinery:apple_press": 1,
+      "brewery:brewing": 3,
+      "vintagedelight:fermenting": 2,
+      "farm_and_charm:drying": 1,
+      "meadow:cheese": 2,
+    };
+
     const cookCraftable = CRAFTING
       .filter((c) => cookTypeCount[c.type] && ITEMS[c.output] && (c.ingredients || []).length > 0)
       .map((c) => {
@@ -782,19 +791,23 @@
         if (gain <= 0) return null;
         const stCnt = cookTypeCount[c.type];
         const totalGain = maxBatches * gain;
+        const perBatchDays = STATION_DAYS[c.type] || 0;
+        const isSlow = perBatchDays > 0;
+        const totalDays = isSlow ? Math.ceil(maxBatches / stCnt) * perBatchDays : 0.05;
+        const dailyThroughput = isSlow ? totalGain / Math.max(1, totalDays) : totalGain;
         return {
-          kind: "cooking",
+          kind: isSlow ? "artisan" : "cooking",
           output: c.output,
           outputCount: c.outputCount || 1,
           stationName: `${CRAFT_TYPE_KO[c.type] || c.type} ×${stCnt}대`,
-          timeLabel: `즉시 (~10초/회)`,
-          totalDays: 0.05,
+          timeLabel: isSlow ? `${perBatchDays}일/회 (총 ${totalDays}일)` : `즉시 (~10초/회)`,
+          totalDays,
           batches: maxBatches,
           inputLabel: `${ings.map(itemName).join("+")} (${fmt(ingCost)})`,
           outTotal: outVal,
           netProfit: gain,
           totalGain,
-          dailyThroughput: totalGain,
+          dailyThroughput,
         };
       })
       .filter(Boolean);
